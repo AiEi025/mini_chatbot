@@ -2268,6 +2268,7 @@ dependencies = [
     { name = "langchain-text-splitters" },
     { name = "langgraph" },
     { name = "langgraph-checkpoint-postgres" },
+    { name = "musil" },
     { name = "psycopg", extra = ["binary", "pool"] },
     { name = "pypdf" },
     { name = "python-dotenv" },
@@ -2290,6 +2291,7 @@ requires-dist = [
     { name = "langchain-text-splitters", specifier = ">=1.1.2" },
     { name = "langgraph", specifier = ">=1.2.12" },
     { name = "langgraph-checkpoint-postgres", specifier = ">=3.2.0" },
+    { name = "musil", specifier = ">=0.36.7" },
     { name = "psycopg", extras = ["binary", "pool"], specifier = ">=3.3.6" },
     { name = "pypdf", specifier = ">=6.19.0" },
     { name = "python-dotenv", specifier = ">=1.2.4" },
@@ -2582,6 +2584,15 @@ wheels = [
     { url = "https://files.pythonhosted.org/packages/b3/ce/2efa1f32a07adfe041d48c6d04c08b6f9db66b8512c765983172399b2855/multidict-7.1.0-cp315-cp315t-win_amd64.whl", hash = "sha256:55392202cb374dd1a1f89a8ce1586644870d9e936752059d053e576acc50bc89", size = 99671, upload-time = "2026-10-09T20:31:31.282Z" },
     { url = "https://files.pythonhosted.org/packages/a9/b3/a44c301fe13716c5f2c08afd89a481018988cde4b337b36e28a2b0fcf3a3/multidict-7.1.0-cp315-cp315t-win_arm64.whl", hash = "sha256:f979a077d1c0a9a36dd4fab0d3a36b8de7b593bf935e13df85a380395b2c11ad", size = 98893, upload-time = "2026-10-09T20:31:33.62Z" },
     { url = "https://files.pythonhosted.org/packages/d0/86/a3de309c5e28ee85b314d0e3ba0e0dea6fd361c313322a05e67be4656e1e/multidict-7.1.0-py3-none-any.whl", hash = "sha256:d9ef29cfd98e17085b4f91bba8fa1570bec6787d5c52ce653ed33a58785585d0", size = 28087, upload-time = "2026-10-09T20:31:35.945Z" },
+]
+
+[[package]]
+name = "musil"
+version = "0.36.7"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/f3/84/1070412e2a15285fd73193d9ad45eacc9d11b9d4ae317329aa153fd185d3/musil-0.36.7.tar.gz", hash = "sha256:7326d845f72f67c80f3e51659108fed5f56daad1c562399d144c2d92c2a10b13", size = 397141, upload-time = "2026-10-19T07:44:16.234Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/01/fb/ef1e51ab4c184d5ab77e770d90fdd924c7bc5f106f599435d40cc44692bf/musil-0.36.7-py3-none-any.whl", hash = "sha256:d9c9f8306c10a6cf6f5a126bf804b615759bc731936fc36dbed75d39093768cb", size = 196859, upload-time = "2026-10-19T07:44:17.357Z" },
 ]
 
 [[package]]

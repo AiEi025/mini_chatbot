@@ -11,14 +11,18 @@ from psycopg import AsyncConnection
 from psycopg.conninfo import make_conninfo
 from psycopg.rows import dict_row
 
+import graph.nodes as node
 from graph.graph import build_graph
 from graph.state import Graph_state, RetryContext
+from mcp_root.client import main as initialize_mcp
 
 load_dotenv()
 
 
 class AsyncRunner:
     def __init__(self):
+        self.mcp_tools = []
+        self.mcp_adapter = None
         self.loop = asyncio.SelectorEventLoop(
             selectors.SelectSelector()
         )
@@ -61,6 +65,7 @@ class AsyncRunner:
             password=os.environ["POSTGRES_PASSWORD"],
         )
 
+        # اتصال دیتابیس Checkpointer
         self.connection = await AsyncConnection.connect(
             conninfo,
             autocommit=True,
@@ -68,24 +73,33 @@ class AsyncRunner:
             row_factory=dict_row,
         )
 
-        self.checkpointer = AsyncPostgresSaver(
-            self.connection
+        self.checkpointer = AsyncPostgresSaver(self.connection)
+        await self.checkpointer.setup()
+
+        # اتصال دیتابیس Store
+        self.store_connection = await AsyncConnection.connect(
+            conninfo,
+            autocommit=True,
+            prepare_threshold=0,
+            row_factory=dict_row,
         )
 
-        # جدول‌های داخلی LangGraph
-        await self.checkpointer.setup()
-        self.store_connection = await AsyncConnection.connect(
-        conninfo,
-        autocommit=True,
-        prepare_threshold=0,
-        row_factory=dict_row,
-        )
         self.store = AsyncPostgresStore(self.store_connection)
         await self.store.setup()
-        # ساخت گراف با Checkpointer
-        self.graph = build_graph(checkpointer=self.checkpointer , store=self.store)
 
-        # جدول مدیریت چت‌ها
+        # راه‌اندازی MCP در همین Event Loop
+        self.mcp_tools, self.mcp_adapter = await initialize_mcp()
+
+        # تزریق ابزارهای MCP به nodes
+        node.mcp_tools = self.mcp_tools
+
+        # ساخت گراف
+        self.graph = build_graph(
+        checkpointer=self.checkpointer,
+        store=self.store,
+        )
+
+        # ساخت جدول مدیریت چت‌ها
         await self._create_chat_sessions_table()
 
     async def _create_chat_sessions_table(self):

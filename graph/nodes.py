@@ -19,7 +19,6 @@ from pydantic import BaseModel, Field
 
 from graph import state
 from graph.tools import CustomAgent, extract_tool_calls, make_rag_tool
-from mcp_root.client import main
 from model.model import Llm_model
 from tools.python_validator import PythonValidator
 
@@ -30,9 +29,9 @@ py_collection = Path(__file__).resolve().parent.parent /'py_collection.json'
 # def get_mcp_tools():
 #     return asyncio.run(main())
 # tool_node = ToolNode(mcp_tools)
-VALIDAION_LLM = 'deepseek-v4-flash'
-GENERATE_LLM = 'deepseek-v4-flash'
-ROUTER_LLM = 'deepseek-v4-flash'
+VALIDATION_LLM = "gpt-6-astra"
+GENERATE_LLM = "gpt-6-astra"
+ROUTER_LLM = "gpt-6-astra"
 
 class MemoryChange(BaseModel):
     action: Literal["set", "add", "remove"] = Field(
@@ -124,7 +123,7 @@ def empty_profile() -> dict:
         "other": [],
     }
     
-mcp_tools, _ = asyncio.run(main())
+mcp_tools= []
 
 async def router_node(g_state:state.Graph_state,*,store)->dict:
     question = g_state.question
@@ -152,7 +151,7 @@ async def router_node(g_state:state.Graph_state,*,store)->dict:
         
     memory_llm = (
         Llm_model(
-            model_name=VALIDAION_LLM,
+            model_name=VALIDATION_LLM,
             reasoning_effort="none",
         )
         .chose_model()
@@ -236,14 +235,17 @@ async def router_node(g_state:state.Graph_state,*,store)->dict:
     "question": question,
     })
     profile = apply_memory_changes(profile, update.changes)
-    await store.aput(
-    namespace,
-    "profile",
-    profile,
-    )
+
+    # فقط در صورت نیاز پروفایل را ذخیره کن.
+    if update.changes or old_facts or saved_memory is None:
+        await store.aput(
+            namespace,
+            "profile",
+            profile,
+        )
     
                 
-    llm = Llm_model(model_name=VALIDAION_LLM ,reasoning_effort='none').chose_model().with_structured_output(state.Router_state, method="json_mode")
+    llm = Llm_model(model_name=VALIDATION_LLM ,reasoning_effort='none').chose_model().with_structured_output(state.Router_state, method="json_mode")
     prompt = ChatPromptTemplate.from_messages([
         (
             "system",
@@ -277,11 +279,6 @@ async def router_node(g_state:state.Graph_state,*,store)->dict:
     ])
     chain = prompt | llm
     result = await chain.ainvoke({"question": question})    
-    saved_memory = await store.aget(namespace, "profile")
-    if saved_memory is not None:
-        profile = saved_memory.value
-    else:
-        profile = empty_profile()
     memory_context = json.dumps(
     profile,
     ensure_ascii=False,
@@ -535,7 +532,7 @@ def planning_validation(g_state:state.Graph_state)->state.Graph_state:
         """
 
 
-    llm = Llm_model(model_name=VALIDAION_LLM).chose_model().with_structured_output(state.Planning_state, method="json_mode")
+    llm = Llm_model(model_name=VALIDATION_LLM).chose_model().with_structured_output(state.Planning_state, method="json_mode")
     result = llm.invoke(prompt)
     retry = g_state.retry.exhausted
     if retry:
@@ -573,10 +570,23 @@ Do not use a tool if it is not needed.
 
 After using the tools, provide a clear final answer to the user.
 """
-        result = await tool_agent.agent.ainvoke({'messages':[{
-            'role':'user',
-            'content':prompt
-        }]})
+        result = await tool_agent.agent.ainvoke({
+            'messages': [{
+                'role': 'user',
+                'content': prompt
+            }]
+        })
+        
+        print("\n========== AGENT DEBUG ==========")
+        print("RESULT KEYS:", result.keys())
+        
+        for msg in result.get("messages", []):
+            print("\nMESSAGE TYPE:", type(msg).__name__)
+            print("CONTENT:", getattr(msg, "content", None))
+            print("TOOL CALLS:", getattr(msg, "tool_calls", None))
+        
+        print("\n========== END DEBUG ==========\n")
+        
         return {'messages':result['messages']}
     
     last_message = g_state.messages[-1].content
@@ -689,7 +699,7 @@ Output requirements:
 - Do not use Markdown code fences.
 - Do not include text outside the JSON object.
 """
-    llm = Llm_model(model_name=VALIDAION_LLM).chose_model().with_structured_output(state.ToolValidationState , method='json_mode')
+    llm = Llm_model(model_name=VALIDATION_LLM).chose_model().with_structured_output(state.ToolValidationState , method='json_mode')
     result = llm.invoke(prompt)
     if g_state.retry.exhausted:
         return{'validation_feedback':result.feedback , 'validation':True}

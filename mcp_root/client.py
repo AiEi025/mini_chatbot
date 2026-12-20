@@ -10,13 +10,8 @@ from deepagents.middleware.skills import SkillsMiddleware
 from deepagents.middleware.subagents import SubAgent
 from dotenv import load_dotenv
 from langchain.mcp import MCPAdapter
-from langgraph.checkpoint.memory import MemorySaver
-
-from model import model
 
 load_dotenv()
-_checkpointer=MemorySaver()
-_llm_openai = model.Llm_model(model_name='deepseek-v4-flash').chose_model()
 
 python_fixer_subagent = SubAgent(
     name="python-fixer-agent",

@@ -90,42 +90,6 @@ def extract_tool_calls(messages):
 
     return tool_calls
 
-@tool
-def files_rag(
-    query: str,
-    thread_id: Annotated[str, InjectedToolArg],   # ← agent نمی‌بیندش
-) -> str:
-    """Search the content of the file currently uploaded and indexed
-    by the user for THIS chat.
-
-    Use this tool when:
-    - The user asks about information contained in their uploaded file.
-    - The user asks to summarize, explain, compare, or extract
-      information from the uploaded document.
-    - The answer should be grounded in the uploaded document.
-    - The user refers to "my file", "the document", "the PDF",
-      "the uploaded text", or similar.
-
-    Do NOT use this tool for:
-    - General knowledge questions.
-    - Current or up-to-date information.
-    - Web research.
-    - Questions unrelated to the uploaded file.
-    - Math, code writing, or tasks that don't require document content.
-
-    For current or external information, use web search instead.
-
-    Args:
-        query: A focused question or search query about the uploaded file.
-            Keep it short and specific. Example: "return policy for
-            damaged items" instead of "tell me everything about returns".
-
-    Returns:
-        The most relevant passages retrieved from the uploaded file,
-        separated by "---". If no relevant content is found, returns
-        an empty string.
-    """
-    return rag.find_retrieve(query=query, thread_id=thread_id)
 
 def make_rag_tool(thread_id: str) -> StructuredTool:
     """Build a RAG tool bound to a specific chat thread."""

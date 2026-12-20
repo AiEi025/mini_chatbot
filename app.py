@@ -4,6 +4,7 @@ import uuid
 import streamlit as st
 from langchain_core.messages import AIMessage, HumanMessage
 from langchain_core.prompts import ChatPromptTemplate
+
 from file_manager.file_manager import File_Manager
 from model.model import Llm_model
 from tools.runner import AsyncRunner, run_graph
@@ -504,13 +505,20 @@ def create_new_chat():
     )
 
     st.session_state.active_chat_id = chat_id
+    st.session_state.chats_loaded = False
+
     st.rerun()
 
 
-def load_chats():
+def load_chats(force=False):
+    if (
+        not force
+        and st.session_state.get("chats_loaded", False)
+    ):
+        return
+
     db_chats = runner.run(runner.list_chats())
 
-    # اطلاعات محلی فایل‌ها را تا حد ممکن نگه می‌داریم.
     previous_chats = st.session_state.get("chats", {})
     chats = {}
 
@@ -520,15 +528,16 @@ def load_chats():
 
         chats[chat_id] = {
             "title": row["title"],
-            "messages": [],
-            "file_name": old_chat.get("file_name",""),
-            "file_hash": old_chat.get("file_hash",""),
+            "messages": old_chat.get("messages", []),
+            "file_name": old_chat.get("file_name", ""),
+            "file_hash": old_chat.get("file_hash", ""),
+            "messages_loaded": old_chat.get("messages_loaded", False),
             "created_at": row["created_at"],
             "updated_at": row["updated_at"],
         }
 
     st.session_state.chats = chats
-
+    st.session_state.chats_loaded = True
 
 def load_chat_messages(chat_id):
     db_messages = runner.run(
@@ -559,7 +568,7 @@ def load_chat_messages(chat_id):
     return messages
 
 
-# بارگذاری چت‌ها از PostgreSQL در هر rerun
+# بارگذاری اولیه چت‌ها
 load_chats()
 
 # اگر هنوز چتی نداریم، یک چت جدید بساز.
@@ -577,10 +586,12 @@ if (
 
 # پیام‌های چت انتخاب‌شده را از Checkpointer بازیابی کن.
 active_chat_id = st.session_state.active_chat_id
+active_chat = st.session_state.chats[active_chat_id]
 
-st.session_state.chats[active_chat_id]["messages"] = (
-    load_chat_messages(active_chat_id)
-)
+if not active_chat.get("messages_loaded", False):
+    active_chat["messages"] = load_chat_messages(active_chat_id)
+    active_chat["messages_loaded"] = True
+    
 
 
 # ============================================================
@@ -659,7 +670,7 @@ with st.sidebar:
                 runner.run(runner.delete_chat(chat_id))
 
                 # فهرست را دوباره از دیتابیس بخوان.
-                load_chats()
+                load_chats(force=True)
 
                 if chat_id == st.session_state.active_chat_id:
                     if st.session_state.chats:
@@ -788,23 +799,20 @@ if prompt:
         }
     )
     if active_chat.get("title") == DEFAULT_CHAT_TITLE:
-        
-        title_prompt = f"""Based on the user's message, create a short, precise, and relevant title for this conversation.
-            Rules:
-            - The title must reflect the main topic of the message.
-            - Write the title in the same language as the user's message.
-            - Keep it to a maximum of 6 to 8 words.
-            - Provide only the title itself; no explanations, introductions, quotation marks, or extra symbols.
-            - If the message is a question, briefly state the subject of the question.
-            - Avoid generic titles like "New Conversation" or "Assisting the User."
 
-            User Message:
-            {prompt}
-            """
-        llm = Llm_model('openrouter').chose_model()
-        c_prompt = ChatPromptTemplate.from_template("{title_prompt}")
-        chain = c_prompt | llm
-        generated_title = chain.invoke({ "title_prompt": title_prompt }).content.strip()
+        generated_title = " ".join(prompt.strip().split())
+    
+        if len(generated_title) > 45:
+            generated_title = generated_title[:45].rsplit(" ", 1)[0]
+    
+        runner.run(
+            runner.create_chat(
+                thread_id=active_chat_id,
+                first_message=generated_title,
+            )
+        )
+    
+        active_chat["title"] = generated_title or DEFAULT_CHAT_TITLE
     # عنوان چت از اولین پیام ساخته می‌شود.
     # این متد برای چت موجود نیز فراخوانی می‌شود؛
     # اما فقط اگر عنوان هنوز «گفتگوی جدید» باشد، تغییر می‌کند.
@@ -833,17 +841,35 @@ if prompt:
                     )
                 )
 
-            answer = None
+            
+                answer = ""
+                
+                for message in reversed(result["messages"]):
+                    if not isinstance(message, AIMessage):
+                        continue
+                    
+                    if getattr(message, "tool_calls", None):
+                        continue
+                    
+                    content = message.content
+                
+                    if isinstance(content, str) and content.strip():
+                        answer = content.strip()
+                        break
+                    
+                    if isinstance(content, list):
+                        text_parts = [
+                            item["text"]
+                            for item in content
+                            if isinstance(item, dict)
+                            and item.get("type") == "text"
+                            and isinstance(item.get("text"), str)
+                        ]
+                
+                        if text_parts:
+                            answer = "\n".join(text_parts).strip()
+                            break
 
-            for message in reversed(result["messages"]):
-                if (
-                    isinstance(message, AIMessage)
-                    and isinstance(message.content, str)
-                    and message.content.strip()
-                    and not getattr(message, "tool_calls", None)
-                ):
-                    answer = message.content
-                    break
 
             if not answer:
                 answer = "پاسخ نهایی از Agent دریافت نشد."

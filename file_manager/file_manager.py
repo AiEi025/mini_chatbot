@@ -10,7 +10,8 @@ from langchain_chroma import Chroma
 from langchain_community.document_loaders.parsers import PyPDFParser
 from langchain_core.documents import Document
 from langchain_core.documents.base import Blob
-from langchain_huggingface import HuggingFaceEmbeddings
+
+# from langchain_huggingface import HuggingFaceEmbeddings
 from langchain_text_splitters import RecursiveCharacterTextSplitter
 
 from file_manager.tools import collection
@@ -29,8 +30,8 @@ class File_Manager:
 
         # مسیر Chroma
         self.CHROMA_DIR = self.BASE_DIR / ".chroma_db"
-        self.PATH_COLLECTION = Path("./collection.json")
-        self.PYTHON_COLLECTION = Path("./py_collection.json")
+        self.PATH_COLLECTION = self.BASE_DIR / "collection.json"
+        self.PYTHON_COLLECTION = self.BASE_DIR / "py_collection.json"
 
         # Embedding model
         self._embeddings =None
@@ -116,7 +117,7 @@ class File_Manager:
 
         elif suffix == ".md":
 
-            safe_name = Path(upload_file_name)
+            safe_name = Path(upload_file_name).name
         
             if "python" in safe_name.stem.lower():
                 skill_dir = self.SKILLS_DIR / "python-fixer"
@@ -146,29 +147,29 @@ class File_Manager:
             dest.write_bytes(
                 upload_file_getvalue
             )
-        elif suffix == '.py':
-            safe_name = Path(upload_file_name)
-            workspace_dir = self.WORKSPACE / thread_id / "python"
-            workspace_dir.mkdir(parents=True ,exist_ok=True)
-            dest = workspace_dir / safe_name
-            if dest.exists():
-                file_hash = hashlib.md5(
-                                    upload_file_getvalue
-                                ).hexdigest()[:8]
-                        
-                dest = workspace_dir / (
-                                    f"{dest.stem}_{file_hash}{dest.suffix}"
-                                )
-                collection(collection_name=self.PYTHON_COLLECTION , dest=dest , thread_id=thread_id)
-                
-            else:
-                collection(collection_name=self.PYTHON_COLLECTION , dest=dest , thread_id=thread_id)
-                    
-            dest.write_bytes(
-                             upload_file_getvalue
-                            )
         
-        else:pass
+        elif suffix == ".py":
+            safe_name = Path(upload_file_name).name
+
+            workspace_dir = self.WORKSPACE / thread_id / "python"
+            workspace_dir.mkdir(parents=True, exist_ok=True)
+
+            dest = workspace_dir / safe_name
+
+            if dest.exists():
+                file_hash = hashlib.md5(upload_file_getvalue).hexdigest()[:8]
+                dest = workspace_dir / f"{dest.stem}_{file_hash}{dest.suffix}"
+
+            dest.write_bytes(upload_file_getvalue)
+
+            collection(
+                collection_name=self.PYTHON_COLLECTION,
+                dest=dest,
+                thread_id=thread_id
+            )
+        
+        else:
+            raise ValueError(f"فرمت فایل پشتیبانی نمی‌شود: {suffix}")
 
         # --------------------------------
         # Split Documents
@@ -191,17 +192,11 @@ class File_Manager:
             collection_path.mkdir(parents=True, exist_ok=True)
         
             # اگر پوشه خالی بود → کالکشن جدید بساز
-            if not any(collection_path.iterdir()):
-                self.vectorstore = Chroma.from_documents(
-                    documents=all_chunks,
-                    embedding=self.embeddings,
-                    persist_directory=str(collection_path),
-                    collection_name=collection_name,
-                )
-            else:
-                # اگر از قبل وجود داشت → لود کن
-                self.vectorstore = Chroma(
-                    persist_directory=str(collection_path),
-                    embedding_function=self.embeddings,
-                    collection_name=collection_name,
-                )
+            self.vectorstore = Chroma(
+                persist_directory=str(collection_path),
+                embedding_function=self.embeddings,
+                collection_name=collection_name,
+            )
+            
+            self.vectorstore.add_documents(all_chunks)
+            
